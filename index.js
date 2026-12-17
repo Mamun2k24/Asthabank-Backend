@@ -79,10 +79,11 @@ const allowedOrigins = [
   "http://localhost:5173",
 
   
-  "http://kroykori.com",
+  "http://aasthabank.com",
 
-  "https://kroykori.com",
-  "https://www.kroykori.com",
+  "https://aasthabank.com",
+  "https://www.aasthabank.com",
+  "https://aasthabank-frontend.vercel.app",
 
  
 ];
