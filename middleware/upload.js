@@ -1,45 +1,57 @@
-// middleware/upload.js
-// import multer from "multer";
-// import fs from "fs";
-// import path from "path";
-// import { UPLOAD_DIR } from "../config/paths.js";
-
-// if (!fs.existsSync(UPLOAD_DIR)) {
-//   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-// }
-
-// const slug = (s) =>
-//   String(s).toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9\-_.]/g, "").slice(0, 80);
-
-// const storage = multer.diskStorage({
-//   destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
-//   filename: (_req, file, cb) => {
-//     const ext = path.extname(file.originalname) || "";
-//     const base = path.basename(file.originalname, ext);
-//     cb(null, `${slug(base)}-${Date.now()}.rand${Math.random().toString(36).slice(2,8)}${ext}`);
-//   },
-// });
-
-// const upload = multer({
-//   storage,
-//   limits: { fileSize: 5 * 1024 * 1024 },
-//   fileFilter: (_req, file, cb) => {
-//     const ok = /image\/(png|jpe?g|webp|gif|svg\+xml)/i.test(file.mimetype);
-//     cb(ok ? null : new Error("Only image uploads are allowed"), ok);
-//   },
-// });
-
-// export default upload;
-
-// uporer image upload system holo server a upload korar jonno
 
 import multer from "multer";
+import path from "path";
+import fs from "fs";
+import { randomUUID } from "crypto";
+import { UPLOAD_DIR } from "../config/paths.js";
 
-const storage = multer.memoryStorage();
+const BANNER_DIR = path.join(UPLOAD_DIR, "banners");
 
-const uploadMemory = multer({
-  storage,
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB (ইচ্ছেমতো)
+// Create upload directory automatically
+fs.mkdirSync(BANNER_DIR, { recursive: true });
+
+const allowedMimeTypes = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+];
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    cb(null, BANNER_DIR);
+  },
+
+  filename: (_req, file, cb) => {
+    const extensions = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+  "image/avif": ".avif",
+};
+
+    const extension = extensions[file.mimetype];
+
+    cb(null, `${Date.now()}-${randomUUID()}${extension}`);
+  },
 });
 
-export default uploadMemory;
+const upload = multer({
+  storage,
+
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+  },
+
+  fileFilter: (_req, file, cb) => {
+    if (!allowedMimeTypes.includes(file.mimetype)) {
+      return cb(new Error("Only JPG, PNG, WEBP and GIF images are allowed."));
+    }
+
+    cb(null, true);
+  },
+});
+
+export default upload;

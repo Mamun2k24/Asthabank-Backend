@@ -1,88 +1,110 @@
-import axios from "axios";
-import { Banner } from "../model/index.model.js";
-import { uploadToImgbb } from "../utils/uploadToImgbb.js";
 
-// POST: Add a new banner (Upload to ImgBB)
+import { Banner } from "../model/index.model.js";
+import fs from "fs/promises";
+import path from "path";
+import { UPLOAD_DIR } from "../config/paths.js";
+
+const BANNER_DIR = path.join(UPLOAD_DIR, "banners");
+
+// POST: Upload banner to server
 export const addBanner = async (req, res) => {
   try {
     const { title } = req.body;
-    const image = req.file;
 
-    if (!image) {
-      return res.status(400).json({ message: "Image is required" });
+    if (!req.file) {
+      return res.status(400).json({
+        message: "Image is required",
+      });
     }
 
-    const apiKey = process.env.IMGBB_API_KEY;
-    if (!apiKey) {
-      return res.status(500).json({ message: "IMGBB_API_KEY missing in env" });
-    }
+    const imageUrl = `/uploads/banners/${req.file.filename}`;
 
-    // Upload to ImgBB using your util
-    const imgbbData = await uploadToImgbb(
-      image.buffer,
-      image.originalname,
-      apiKey
-    );
-
-    // Save hosted url in DB
     const newBanner = new Banner({
-  imageUrl: imgbbData.url,
-  title: title || "",
-  imgbbDeleteUrl: imgbbData.delete_url || "",
-  imgbbId: imgbbData.id || "",
-});
+      imageUrl,
+      title: title || "",
+    });
 
     await newBanner.save();
 
-    res.status(201).json({
+    return res.status(201).json({
       message: "Banner uploaded successfully",
       banner: newBanner,
     });
+
   } catch (error) {
-    console.error("Error uploading banner (ImgBB):", error?.response?.data || error);
-    res.status(500).json({ message: "Internal Server Error" });
+    // Remove uploaded file if database save fails
+    if (req.file?.path) {
+      await fs.unlink(req.file.path).catch(() => {});
+    }
+
+    console.error("Banner upload error:", error);
+
+    return res.status(500).json({
+      message: "Failed to upload banner",
+    });
   }
 };
+
 
 // GET: Fetch all banners
 export const getBanners = async (req, res) => {
   try {
-    const banners = await Banner.find().sort({ uploadedAt: -1 });
-    res.status(200).json(banners);
+    const banners = await Banner.find().sort({
+      uploadedAt: -1,
+    });
+
+    return res.status(200).json(banners);
+
   } catch (error) {
-    console.error("Error fetching banners:", error);
-    res.status(500).json({ message: "Failed to fetch banners" });
+    console.error("Fetch banners error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch banners",
+    });
   }
 };
 
-// DELETE: Remove a banner by ID (Also delete from ImgBB if possible)
-export const deleteBanner = async (req, res) => {
-  const { id } = req.params;
 
+// DELETE: Remove banner and server image
+export const deleteBanner = async (req, res) => {
   try {
+    const { id } = req.params;
+
     const banner = await Banner.findById(id);
+
     if (!banner) {
-      return res.status(404).json({ message: "Banner not found" });
+      return res.status(404).json({
+        message: "Banner not found",
+      });
     }
 
-    // Delete image from ImgBB (optional but good)
-    if (banner.imgbbDeleteUrl) {
+    const deleted = await Banner.findByIdAndDelete(id);
+
+    // Delete only locally stored banner files.
+    // Old ImgBB URLs will remain unaffected.
+    if (banner.imageUrl?.startsWith("/uploads/banners/")) {
+      const filename = path.basename(banner.imageUrl);
+      const filePath = path.join(BANNER_DIR, filename);
+
       try {
-        await axios.get(banner.imgbbDeleteUrl);
-      } catch (e) {
-        console.warn("ImgBB delete failed (continuing DB delete):", e?.response?.data || e);
+        await fs.unlink(filePath);
+      } catch (error) {
+        if (error.code !== "ENOENT") {
+          console.error("Banner file deletion error:", error);
+        }
       }
     }
 
-    // Delete from DB
-    const deleted = await Banner.findByIdAndDelete(id);
-
-    res.status(200).json({
+    return res.status(200).json({
       message: "Banner deleted successfully",
       banner: deleted,
     });
+
   } catch (error) {
-    console.error("Error deleting banner:", error);
-    res.status(500).json({ message: "Failed to delete banner" });
+    console.error("Delete banner error:", error);
+
+    return res.status(500).json({
+      message: "Failed to delete banner",
+    });
   }
 };

@@ -9,8 +9,11 @@ import MongoStore from "connect-mongo";
 import cookieParser from "cookie-parser";
 import passport from "passport";
 
+
+import { UPLOAD_DIR } from "./config/paths.js";
 import "./middleware/passport.js";
 import "./db/database.js";
+
 
 import authRoutes from "./routes/authRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
@@ -259,6 +262,19 @@ app.use(
     },
   })
 );
+
+
+/* =====================================================
+   Static Upload Files
+===================================================== */
+
+app.use(
+  "/uploads",
+  express.static(UPLOAD_DIR, {
+    maxAge: "7d",
+  })
+);
+
 
 /* =====================================================
    Passport
