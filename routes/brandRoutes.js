@@ -1,5 +1,10 @@
+
 import express from "express";
-import upload from "../middleware/upload.js";
+
+import upload, {
+  setUploadFolder,
+} from "../middleware/upload.js";
+
 import {
   addBrand,
   getBrands,
@@ -9,16 +14,26 @@ import {
 
 const router = express.Router();
 
-// ✅ logo upload সহ add
-router.post("/", upload.single("logo"), addBrand);
+// ADD BRAND
+router.post(
+  "/",
+  setUploadFolder("brands"),
+  upload.single("logo"),
+  addBrand
+);
 
-// ✅ সব brand
+// GET ALL BRANDS
 router.get("/", getBrands);
 
-// ✅ update এও logo optional upload
-router.put("/:id", upload.single("logo"), updateBrand);
+// UPDATE BRAND
+router.put(
+  "/:id",
+  setUploadFolder("brands"),
+  upload.single("logo"),
+  updateBrand
+);
 
-// ✅ delete
+// DELETE BRAND
 router.delete("/:id", deleteBrand);
 
 export default router;

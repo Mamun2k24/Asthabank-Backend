@@ -1,12 +1,30 @@
-import express from 'express';
-import upload from '../middleware/upload.js';
-import { addBanner, getBanners, deleteBanner } from '../controller/bannerController.js';
+
+import express from "express";
+
+import upload, {
+  setUploadFolder,
+} from "../middleware/upload.js";
+
+import {
+  addBanner,
+  getBanners,
+  deleteBanner,
+} from "../controller/bannerController.js";
 
 const router = express.Router();
 
-router.post('/', upload.single('image'), addBanner); // ⬅️ Image field name
+// ADD BANNER
+router.post(
+  "/",
+  setUploadFolder("banners"),
+  upload.single("image"),
+  addBanner
+);
 
-router.get('/', getBanners);
-router.delete('/:id', deleteBanner);
+// GET ALL BANNERS
+router.get("/", getBanners);
+
+// DELETE BANNER
+router.delete("/:id", deleteBanner);
 
 export default router;
