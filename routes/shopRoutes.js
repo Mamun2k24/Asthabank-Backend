@@ -1,3 +1,4 @@
+
 import express from "express";
 
 import {
@@ -5,11 +6,13 @@ import {
   updateMyShop,
   getPublicShop,
   getPublicShopProducts,
+  getPublicShops,
   getAllShops,
   suspendShop,
   activateShop,
   updateShopCommission,
 } from "../controller/shopController.js";
+
 import {
   getSellerDashboard,
 } from "../controller/sellerDashboard.controller.js";
@@ -22,19 +25,32 @@ import {
 
 const router = express.Router();
 
-/* Public */
+/* =====================================================
+   PUBLIC SHOP ROUTES
+===================================================== */
 
+// All approved and active seller shops
+router.get(
+  "/shops/public",
+  getPublicShops,
+);
+
+// Public shop products
 router.get(
   "/shops/public/:slug/products",
   getPublicShopProducts,
 );
 
+// Public shop profile
 router.get(
   "/shops/public/:slug",
   getPublicShop,
 );
 
-/* Seller */
+
+/* =====================================================
+   SELLER ROUTES
+===================================================== */
 
 router.get(
   "/shops/me",
@@ -42,12 +58,14 @@ router.get(
   ensureSeller,
   getMyShop,
 );
+
 router.get(
   "/shops/me/dashboard",
   protect,
   ensureSeller,
   getSellerDashboard,
 );
+
 router.patch(
   "/shops/me",
   protect,
@@ -55,7 +73,10 @@ router.patch(
   updateMyShop,
 );
 
-/* Admin */
+
+/* =====================================================
+   ADMIN ROUTES
+===================================================== */
 
 router.get(
   "/admin/shops",

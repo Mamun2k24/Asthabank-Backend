@@ -698,3 +698,101 @@ export const updateShopCommission = async (
     });
   }
 };
+
+/* =====================================================
+   Public: Get all active approved seller shops
+===================================================== */
+
+export const getPublicShops = async (req, res) => {
+  try {
+    const page = Math.max(
+      Number.parseInt(req.query.page, 10) || 1,
+      1
+    );
+
+    const limit = Math.min(
+      Math.max(
+        Number.parseInt(req.query.limit, 10) || 12,
+        1
+      ),
+      48
+    );
+
+    const filter = {
+      status: "approved",
+      isActive: true,
+    };
+
+    const [shops, total] = await Promise.all([
+      Shop.find(filter)
+        .select(`
+          _id
+          shopName
+          slug
+          logo
+          banner
+          description
+          ratingAverage
+          ratingCount
+          createdAt
+        `)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+
+      Shop.countDocuments(filter),
+    ]);
+
+    const shopIds = shops.map((shop) => shop._id);
+
+    const productCounts = shopIds.length
+      ? await Product.aggregate([
+          {
+            $match: {
+              shop: { $in: shopIds },
+              productSource: "seller",
+              approvalStatus: "approved",
+              isPublished: true,
+            },
+          },
+          {
+            $group: {
+              _id: "$shop",
+              productCount: { $sum: 1 },
+            },
+          },
+        ])
+      : [];
+
+    const countMap = new Map(
+      productCounts.map((item) => [
+        String(item._id),
+        item.productCount,
+      ])
+    );
+
+    const items = shops.map((shop) => ({
+      ...shop,
+      productCount:
+        countMap.get(String(shop._id)) || 0,
+    }));
+
+    return res.status(200).json({
+      success: true,
+      items,
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    });
+
+  } catch (error) {
+    console.error("getPublicShops error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to load public shops",
+    });
+  }
+};
