@@ -3,14 +3,17 @@ const { Schema } = mongoose;
 
 const GeneralSettingsSchema = new Schema(
   {
+    // Keep the legacy field synchronized with the website header logo.
     logoUrl: { type: String, default: "" },
+    headerLogoUrl: { type: String, default: "" },
+    footerLogoUrl: { type: String, default: "" },
+    dashboardLogoUrl: { type: String, default: "" },
+
     phone: { type: String, trim: true, default: "" },
     email: { type: String, trim: true, lowercase: true, default: "" },
     address: { type: String, trim: true, default: "" },
     description: { type: String, trim: true, default: "" },
     openTime: { type: String, trim: true, default: "" },
-
-    // 🌟 নতুন সোশ্যাল মিডিয়া ফিল্ডস
     facebookUrl: { type: String, trim: true, default: "" },
     instagramUrl: { type: String, trim: true, default: "" },
     whatsappUrl: { type: String, trim: true, default: "" },
@@ -22,5 +25,4 @@ const GeneralSettingsSchema = new Schema(
   { collection: "general_settings" }
 );
 
-const GeneralSettings = mongoose.model("GeneralSettings", GeneralSettingsSchema);
-export default GeneralSettings;
+export default mongoose.model("GeneralSettings", GeneralSettingsSchema);
