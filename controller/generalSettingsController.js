@@ -7,6 +7,7 @@ const LOGO_FIELDS = Object.freeze({
   header: "headerLogoUrl",
   footer: "footerLogoUrl",
   dashboard: "dashboardLogoUrl",
+  favicon: "faviconUrl",
 });
 
 const TEXT_FIELDS = [
@@ -24,6 +25,7 @@ const serialize = (doc) => {
   const data = doc.toObject();
   // Older documents can still use the previous shared logo for the header.
   data.headerLogoUrl = data.headerLogoUrl || data.logoUrl || "";
+  data.faviconUrl = data.faviconUrl || "";
   return data;
 };
 
@@ -32,7 +34,7 @@ export const validateLogoType = (req, res, next) => {
   if (!Object.hasOwn(LOGO_FIELDS, type)) {
     return res.status(400).json({
       success: false,
-      message: "Logo type must be header, footer or dashboard.",
+      message: "Logo type must be header, footer, dashboard or favicon.",
     });
   }
   req.logoType = type;
@@ -67,6 +69,7 @@ const removeIfUnused = async (url) => {
         { headerLogoUrl: url },
         { footerLogoUrl: url },
         { dashboardLogoUrl: url },
+        { faviconUrl: url },
       ],
     });
     if (inUse) return;
@@ -128,6 +131,28 @@ export const updateGeneralSettings = async (req, res) => {
   }
 };
 
+// The existing Multer middleware already handles PNG files.
+// Favicon is intentionally restricted to PNG for broad browser support.
+const isPngFavicon = async (file) => {
+  if (file.mimetype !== "image/png" || !file.filename?.endsWith(".png")) {
+    return false;
+  }
+  const url = "/uploads/general/" + file.filename;
+  const filename = localFilename(url);
+  if (!filename) return false;
+
+  const handle = await fs.open(path.join(UPLOAD_DIR, "general", filename), "r");
+  try {
+    const signature = Buffer.alloc(8);
+    const { bytesRead } = await handle.read(signature, 0, 8, 0);
+    return bytesRead === 8 && signature.equals(
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+    );
+  } finally {
+    await handle.close();
+  }
+};
+
 export const upsertLogo = async (req, res) => {
   if (!req.file) {
     return res.status(400).json({
@@ -141,6 +166,13 @@ export const upsertLogo = async (req, res) => {
   let persisted = false;
 
   try {
+    if (type === "favicon" && !(await isPngFavicon(req.file))) {
+      await removeIfUnused(newUrl);
+      return res.status(400).json({
+        success: false,
+        message: "Please upload a valid PNG favicon.",
+      });
+    }
     const existing = await ensureSingleton();
     // Return the previous version so only the replaced file is cleaned up.
     const previous = await GeneralSettings.findByIdAndUpdate(
@@ -161,7 +193,7 @@ export const upsertLogo = async (req, res) => {
     const updated = await GeneralSettings.findById(existing._id);
     res.json({
       success: true,
-      message: "Logo updated successfully",
+      message: type === "favicon" ? "Favicon updated successfully" : "Logo updated successfully",
       data: serialize(updated),
     });
   } catch (error) {
@@ -190,7 +222,7 @@ export const deleteLogo = async (req, res) => {
 
     const updated = await GeneralSettings.findById(existing._id);
     res.json({
-      success: true, message: "Logo removed from settings", data: serialize(updated),
+      success: true, message: type === "favicon" ? "Favicon removed" : "Logo removed from settings", data: serialize(updated),
     });
   } catch (error) {
     console.error("Logo deletion failed:", error);

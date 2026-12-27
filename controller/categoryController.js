@@ -1,5 +1,4 @@
-
-import { Product, Category, } from '../model/index.model.js'
+import { Product, Category } from '../model/index.model.js';
 
 const slugify = (s = "") =>
   s
@@ -9,6 +8,114 @@ const slugify = (s = "") =>
     .replace(/\s+/g, "-")
     .replace(/[^\w\-]+/g, "")
     .replace(/\-\-+/g, "-");
+
+// Scope public product feeds to the same publication rules as ProductController.
+const PUBLIC_PRODUCT_FILTER = { approvalStatus: "approved", isPublished: true };
+const HOME_PRODUCT_FIELDS =
+  "productName productImage price regularPrice brand stock status flashSale preBook shop productSource categories";
+const HOME_DEFAULT_LIMIT = 5;
+const homeLimit = (value) =>
+  Number.isInteger(value) && value >= 1 && value <= 30 ? value : HOME_DEFAULT_LIMIT;
+
+// Protected by protect + ensureAdmin in categoryRoutes.
+export const updateCategoryHomepage = async (req, res) => {
+  try {
+    const id = req.params.id;
+    if (!/^[a-f0-9]{24}$/i.test(String(id || ""))) {
+      return res.status(400).json({ message: "Invalid category ID" });
+    }
+
+    const { showOnHomepage, homepageOrder, homepageProductLimit } = req.body || {};
+    const changes = {};
+
+    if (showOnHomepage !== undefined) {
+      if (typeof showOnHomepage !== "boolean") {
+        return res.status(400).json({ message: "showOnHomepage must be true or false" });
+      }
+      changes.showOnHomepage = showOnHomepage;
+    }
+    if (homepageOrder !== undefined) {
+      if (!Number.isInteger(homepageOrder) || homepageOrder < 0 || homepageOrder > 10000) {
+        return res.status(400).json({ message: "Display order must be an integer from 0 to 10000" });
+      }
+      changes.homepageOrder = homepageOrder;
+    }
+    if (homepageProductLimit !== undefined) {
+      if (!Number.isInteger(homepageProductLimit) || homepageProductLimit < 1 || homepageProductLimit > 30) {
+        return res.status(400).json({ message: "Product limit must be an integer from 1 to 30" });
+      }
+      changes.homepageProductLimit = homepageProductLimit;
+    }
+    if (!Object.keys(changes).length) {
+      return res.status(400).json({ message: "Provide homepage settings to update" });
+    }
+
+    // Only new main-category product sections; never alter parent, name, image, or products.
+    const updated = await Category.findOneAndUpdate(
+      { _id: id, parent: null },
+      { $set: changes },
+      { new: true, runValidators: true }
+    );
+    if (!updated) return res.status(404).json({ message: "Main category not found" });
+
+    res.status(200).json({ success: true, message: "Homepage settings updated", category: updated });
+  } catch (error) {
+    console.error("Homepage category update failed:", error);
+    res.status(500).json({ message: "Unable to update homepage settings" });
+  }
+};
+
+export const getHomepageCategorySections = async (_req, res) => {
+  try {
+    // This is a SEPARATE feed. Do not apply showOnHomepage to getAllCategories.
+    const selected = await Category.find(
+      { parent: null, showOnHomepage: true },
+      "name slug homepageOrder homepageProductLimit"
+    ).sort({ homepageOrder: 1, name: 1, _id: 1 }).lean();
+
+    if (!selected.length) return res.json([]);
+
+    // Include products assigned to the selected category or one of its subcategories.
+    const children = await Category.find(
+      { parent: { $in: selected.map((category) => category._id) } },
+      "_id parent"
+    ).lean();
+
+    const childIdsByParent = new Map();
+    for (const child of children) {
+      const key = String(child.parent);
+      const ids = childIdsByParent.get(key) || [];
+      ids.push(child._id);
+      childIdsByParent.set(key, ids);
+    }
+
+    const sections = await Promise.all(selected.map(async (category) => {
+      const ids = [category._id, ...(childIdsByParent.get(String(category._id)) || [])];
+      const products = await Product.find({
+        ...PUBLIC_PRODUCT_FILTER,
+        categories: { $in: ids },
+      }, HOME_PRODUCT_FIELDS)
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(homeLimit(category.homepageProductLimit))
+        .lean();
+
+      return {
+        _id: category._id,
+        name: category.name,
+        slug: category.slug,
+        homepageOrder: category.homepageOrder ?? 0,
+        homepageProductLimit: homeLimit(category.homepageProductLimit),
+        products,
+      };
+    }));
+
+    // Hide empty product sections, not their category cards or navigation entries.
+    return res.json(sections.filter((section) => section.products.length > 0));
+  } catch (error) {
+    console.error("Homepage category feed failed:", error);
+    return res.status(500).json({ message: "Unable to load homepage sections" });
+  }
+};
 
 export const addCategory = async (req, res) => {
   const { categoryName, image } = req.body;
@@ -131,6 +238,9 @@ export const getAllCategories = async (req, res) => {
 
     const formattedCategories = parentCategories.map((parent) => ({
       ...parent,
+      showOnHomepage: parent.showOnHomepage === true,
+      homepageOrder: parent.homepageOrder ?? 0,
+      homepageProductLimit: homeLimit(parent.homepageProductLimit),
       subcategories: categories.filter(
         (sub) =>
           sub.parent && sub.parent.toString() === parent._id.toString()
@@ -163,15 +273,17 @@ export const getProductsByCategory = async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const skip = (page - 1) * limit;
 
-    const decoded = decodeURIComponent(name);
+    // Express has already decoded the URL parameter.
+    const decoded = String(name || "").trim();
+    const escaped = [...decoded].map((ch) => ("^$.*+?()[]{}|".includes(ch) || ch.charCodeAt(0) === 92) ? String.fromCharCode(92) + ch : ch).join("");
 
     // ✅ match by slug OR name (case-insensitive)
     const category = await Category.findOne({
       $or: [
         { slug: decoded },
         { name: decoded },
-        { name: { $regex: `^${decoded}$`, $options: "i" } },
-        { slug: { $regex: `^${decoded}$`, $options: "i" } },
+        { name: { $regex: `^${escaped}$`, $options: "i" } },
+        { slug: { $regex: `^${escaped}$`, $options: "i" } },
       ],
     });
 
@@ -179,7 +291,13 @@ export const getProductsByCategory = async (req, res) => {
       return res.status(404).send({ message: "Category not found" });
     }
 
-    const query = { categories: category._id };
+    const childCategories = !category.parent
+      ? await Category.find({ parent: category._id }, "_id").lean()
+      : [];
+    const query = {
+      ...PUBLIC_PRODUCT_FILTER,
+      categories: { $in: [category._id, ...childCategories.map((child) => child._id)] },
+    };
 
     let productsQuery = Product.find(query).sort({ createdAt: -1 });
     if (limit) productsQuery = productsQuery.skip(skip).limit(limit);
@@ -217,6 +335,7 @@ export const getProductsBySubCategory = async (req, res) => {
     }
 
     const products = await Product.find({
+      ...PUBLIC_PRODUCT_FILTER,
       categories: { $all: [parentCategory._id, subCategory._id] },
     }).sort({ createdAt: -1 });
 
