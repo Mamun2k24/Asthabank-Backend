@@ -21,6 +21,9 @@ const ensureSingleton = async () => {
   return doc;
 };
 
+const isValidAnnouncementSpeed = (value) =>
+  Number.isInteger(value) && value >= 20 && value <= 100;
+
 const serialize = (doc) => {
   const data = doc.toObject();
   // Older documents can still use the previous shared logo for the header.
@@ -28,6 +31,7 @@ const serialize = (doc) => {
   data.faviconUrl = data.faviconUrl || "";
   data.announcementEnabled = data.announcementEnabled === true;
   data.announcementText = typeof data.announcementText === "string" ? data.announcementText : "";
+  data.announcementSpeed = isValidAnnouncementSpeed(data.announcementSpeed) ? data.announcementSpeed : 48;
   return data;
 };
 
@@ -116,6 +120,15 @@ export const updateGeneralSettings = async (req, res) => {
     // Announcement settings are saved using the existing admin PUT endpoint.
     const announcementText = req.body?.announcementText;
     const announcementEnabled = req.body?.announcementEnabled;
+    const announcementSpeed = req.body?.announcementSpeed;
+    if (announcementSpeed !== undefined) {
+      if (!isValidAnnouncementSpeed(announcementSpeed)) {
+        return res.status(400).json({
+          success: false, message: "Announcement speed must be a whole number from 20 to 100.",
+        });
+      }
+      changes.announcementSpeed = announcementSpeed;
+    }
     if (announcementText !== undefined) {
       if (typeof announcementText !== "string" || announcementText.trim().length > 300) {
         return res.status(400).json({

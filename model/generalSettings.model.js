@@ -13,6 +13,13 @@ const GeneralSettingsSchema = new Schema(
     // Website announcement strip (off for existing stores until enabled).
     announcementEnabled: { type: Boolean, default: false },
     announcementText: { type: String, trim: true, maxlength: 300, default: "" },
+    announcementSpeed: {
+      type: Number,
+      default: 48,
+      min: 20,
+      max: 100,
+      validate: { validator: Number.isInteger, message: "Announcement speed must be a whole number." },
+    },
 
     phone: { type: String, trim: true, default: "" },
     email: { type: String, trim: true, lowercase: true, default: "" },
