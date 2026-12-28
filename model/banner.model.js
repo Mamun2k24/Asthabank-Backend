@@ -1,25 +1,13 @@
-import mongoose from 'mongoose';
+import mongoose from "mongoose";
 
 const bannerSchema = new mongoose.Schema({
-  imageUrl: {
-    type: String,
-    required: true, // Must provide an image
-  },
-  title: {
-    type: String,
-    required: false, // Optional title
-    trim: true,
-  },
-  uploadedAt: {
-    type: Date,
-    default: Date.now, // Automatically records when banner was uploaded
-  },
+  imageUrl: { type: String, required: true },
+  title: { type: String, trim: true, default: "" },
+  position: { type: String, enum: ["main", "side"], default: "main" },
+  to: { type: String, trim: true, default: "" },
+  uploadedAt: { type: Date, default: Date.now },
   imgbbDeleteUrl: { type: String, default: "" },
-imgbbId: { type: String, default: "" },
+  imgbbId: { type: String, default: "" },
+}, { collection: "banners" });
 
-}, 
-{ collection: 'banners' }); // Explicit collection name
-
-const Banner = mongoose.model("Banner", bannerSchema);
-
-export default Banner;
+export default mongoose.model("Banner", bannerSchema);
