@@ -26,6 +26,8 @@ const serialize = (doc) => {
   // Older documents can still use the previous shared logo for the header.
   data.headerLogoUrl = data.headerLogoUrl || data.logoUrl || "";
   data.faviconUrl = data.faviconUrl || "";
+  data.announcementEnabled = data.announcementEnabled === true;
+  data.announcementText = typeof data.announcementText === "string" ? data.announcementText : "";
   return data;
 };
 
@@ -111,7 +113,37 @@ export const updateGeneralSettings = async (req, res) => {
       changes[field] = value;
     }
 
+    // Announcement settings are saved using the existing admin PUT endpoint.
+    const announcementText = req.body?.announcementText;
+    const announcementEnabled = req.body?.announcementEnabled;
+    if (announcementText !== undefined) {
+      if (typeof announcementText !== "string" || announcementText.trim().length > 300) {
+        return res.status(400).json({
+          success: false, message: "Announcement text must be a string of up to 300 characters.",
+        });
+      }
+      changes.announcementText = announcementText.trim();
+    }
+    if (announcementEnabled !== undefined) {
+      if (typeof announcementEnabled !== "boolean") {
+        return res.status(400).json({
+          success: false, message: "Announcement enabled must be a boolean.",
+        });
+      }
+      changes.announcementEnabled = announcementEnabled;
+    }
+
     const existing = await ensureSingleton();
+    if (announcementEnabled !== undefined || announcementText !== undefined) {
+      const enabled = changes.announcementEnabled ?? (existing.announcementEnabled === true);
+      const message = changes.announcementText ?? existing.announcementText ?? "";
+      if (enabled && !message.trim()) {
+        return res.status(400).json({
+          success: false, message: "Enter an announcement before enabling the bar.",
+        });
+      }
+    }
+
     const updated = await GeneralSettings.findByIdAndUpdate(
       existing._id,
       { $set: {
